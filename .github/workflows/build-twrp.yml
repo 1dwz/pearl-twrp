@@ -66,6 +66,24 @@ jobs:
           chmod a+x ~/bin/repo
           sudo ln -sf ~/bin/repo /usr/bin/repo
 
+      - name: ccache setup
+        run: |
+          sudo apt-get install -y ccache >/dev/null
+          ccache --version | head -1
+          echo "CCACHE_DIR=$HOME/.ccache" >> $GITHUB_ENV
+          echo "CCACHE_COMPRESS=true" >> $GITHUB_ENV
+          echo "CCACHE_COMPRESSLEVEL=6" >> $GITHUB_ENV
+          echo "CCACHE_MAXSIZE=5G" >> $GITHUB_ENV
+
+      - name: Restore ccache
+        uses: actions/cache@v4
+        with:
+          path: ~/.ccache
+          key: ccache-${{ runner.os }}-${{ github.event.inputs.manifest_branch }}-${{ github.event.inputs.device_tree_branch }}-${{ github.run_id }}
+          restore-keys: |
+            ccache-${{ runner.os }}-${{ github.event.inputs.manifest_branch }}-${{ github.event.inputs.device_tree_branch }}-
+            ccache-${{ runner.os }}-${{ github.event.inputs.manifest_branch }}-
+
       - name: Initialize repo
         id: pwd
         run: |
@@ -77,7 +95,7 @@ jobs:
 
       - name: Repo Sync
         run: |
-          repo sync -j$(nproc --all) --force-sync
+          repo sync -j$(nproc --all) --force-sync --optimized-fetch
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}
 
       - name: Clone device tree
@@ -121,6 +139,10 @@ jobs:
       - name: Building recovery
         id: build
         run: |
+          export USE_CCACHE=1
+          export CCACHE_EXEC=/usr/bin/ccache
+          export CCACHE_DIR=$HOME/.ccache
+          ccache -z >/dev/null 2>&1 || true
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           lunch ${{ github.event.inputs.makefile_name }}-eng
@@ -131,6 +153,8 @@ jobs:
           echo "=== Phase 3: list output ==="
           ls -la out/target/product/${{ github.event.inputs.device_name }}/ 2>/dev/null
           find out/target/product/${{ github.event.inputs.device_name }} -maxdepth 2 -name '*.img' -o -name '*.zip' 2>/dev/null | sort
+          echo "=== ccache 命中率 ==="
+          ccache -s | head -12 || true
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}
 
       - name: Verify fixes landed in the ramdisk
