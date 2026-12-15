@@ -165,29 +165,24 @@ jobs:
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}
 
       - name: Verify fixes landed in the ramdisk
-        if: ${{ steps.build.outcome == 'success' }}
+        if: ${{ always() }}
+        # 注意：只有 out/.../recovery/root 才是 recovery ramdisk 的暂存区；
+        # out/.../root 是 system root，那里没有这些文件是正常的（上一版就是因此误报失败）。
         run: |
-          OUT=out/target/product/${{ github.event.inputs.device_name }}
           echo "--- staging roots:"
-          ls -d $OUT/recovery/root $OUT/root 2>/dev/null || true
+          ls -d out/target/product/${{ github.event.inputs.device_name }}/recovery/root 2>/dev/null || true
           MISS=0
-          for d in $OUT/recovery/root $OUT/root; do
-            [ -d "$d" ] || continue
-            for f in arec pair-backup.sh pair-restore.sh crypt-diag.sh; do
-              if [ -f "$d/system/bin/$f" ]; then
-                echo "OK   $d/system/bin/$f ($(stat -c %s $d/system/bin/$f) bytes)"
-              else
-                echo "MISS $d/system/bin/$f"; MISS=1
-              fi
-            done
-            if grep -E '^/metadata' "$d/system/etc/twrp.flags" 2>/dev/null | grep -q 'backup=1'; then
-              echo "OK   twrp.flags metadata backup=1"
-            else
-              echo "WARN twrp.flags 缺 metadata backup=1 (或未找到)"
-            fi
+          D=out/target/product/${{ github.event.inputs.device_name }}/recovery/root
+          for f in arec pair-backup.sh pair-restore.sh crypt-diag.sh; do
+            if [ -f "$D/system/bin/$f" ]; then echo "OK   $f ($(stat -c %s $D/system/bin/$f) bytes)"; else echo "MISS $f"; MISS=1; fi
           done
-          echo "--- BoardConfig 里的备份排除项:"
-          grep '^TW_BACKUP_EXCLUSIONS' ../../../../${{ github.event.inputs.device_path }}/BoardConfig.mk || true
+          if grep -E '^/metadata' "$D/system/etc/twrp.flags" 2>/dev/null | grep -q 'backup=1'; then
+            echo "OK   twrp.flags metadata backup=1"
+          else
+            echo "MISS twrp.flags metadata backup=1"; MISS=1
+          fi
+          echo "--- 备份排除项:"
+          grep '^TW_BACKUP_EXCLUSIONS' ${{ github.event.inputs.device_path }}/BoardConfig.mk || true
           exit $MISS
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}
 
@@ -200,7 +195,7 @@ jobs:
           if-no-files-found: warn
 
       - name: Upload images
-        if: ${{ steps.build.outcome == 'success' }}
+        if: ${{ always() }}
         uses: actions/upload-artifact@v4
         with:
           name: twrp-images
