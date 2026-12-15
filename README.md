@@ -1,3 +1,6 @@
+> **最新构建（2026-12-15）**：成对备份/还原修复版 → [v3.7.1-pearl-20261215](https://github.com/1dwz/pearl-twrp/releases/tag/v3.7.1-pearl-20261215)
+> 包含：密钥组排除（修 还原后看不到 user 0/999）、ramdisk 内置 arec + pair-backup/restore + crypt-diag。
+
 # TWRP for Redmi Note 12T Pro (pearl)
 
 Team Win Recovery Project (TWRP) 3.7.1 定制构建 — Redmi Note 12T Pro（代号 pearl / 23054RA19C，MTK Dimensity 8200-Ultra / mt6895）。
