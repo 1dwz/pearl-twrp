@@ -98,6 +98,11 @@ jobs:
           fi
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}
 
+      - name: Apply pearl backup/restore fixes
+        run: |
+          bash "${GITHUB_WORKSPACE}/fixes/pearl-fix.sh" "${{ github.event.inputs.device_path }}" "${GITHUB_WORKSPACE}"
+        working-directory: ${{ steps.pwd.outputs.workspace-folder }}
+
       - name: Sync device dependencies
         run: |
           if [ -f ${{ github.event.inputs.device_path }}/twrp.dependencies ]; then
@@ -126,6 +131,33 @@ jobs:
           echo "=== Phase 3: list output ==="
           ls -la out/target/product/${{ github.event.inputs.device_name }}/ 2>/dev/null
           find out/target/product/${{ github.event.inputs.device_name }} -maxdepth 2 -name '*.img' -o -name '*.zip' 2>/dev/null | sort
+        working-directory: ${{ steps.pwd.outputs.workspace-folder }}
+
+      - name: Verify fixes landed in the ramdisk
+        if: ${{ steps.build.outcome == 'success' }}
+        run: |
+          OUT=out/target/product/${{ github.event.inputs.device_name }}
+          echo "--- staging roots:"
+          ls -d $OUT/recovery/root $OUT/root 2>/dev/null || true
+          MISS=0
+          for d in $OUT/recovery/root $OUT/root; do
+            [ -d "$d" ] || continue
+            for f in arec pair-backup.sh pair-restore.sh crypt-diag.sh; do
+              if [ -f "$d/system/bin/$f" ]; then
+                echo "OK   $d/system/bin/$f ($(stat -c %s $d/system/bin/$f) bytes)"
+              else
+                echo "MISS $d/system/bin/$f"; MISS=1
+              fi
+            done
+            if grep -E '^/metadata' "$d/system/etc/twrp.flags" 2>/dev/null | grep -q 'backup=1'; then
+              echo "OK   twrp.flags metadata backup=1"
+            else
+              echo "WARN twrp.flags 缺 metadata backup=1 (或未找到)"
+            fi
+          done
+          echo "--- BoardConfig 里的备份排除项:"
+          grep '^TW_BACKUP_EXCLUSIONS' ../../../../${{ github.event.inputs.device_path }}/BoardConfig.mk || true
+          exit $MISS
         working-directory: ${{ steps.pwd.outputs.workspace-folder }}
 
       - name: Upload logs
