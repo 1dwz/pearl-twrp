@@ -27,6 +27,10 @@ on:
         description: 'Lunch makefile name (without -eng suffix)'
         required: false
         default: 'twrp_pearl'
+      use_ccache:
+        description: '启用 ccache（实测在本 runner 上会 Read-only 失败，默认 false）'
+        required: false
+        default: 'false'
       build_target:
         description: 'Build target: recovery / boot / vendorboot'
         required: false
@@ -66,6 +70,7 @@ jobs:
           sudo ln -sf ~/bin/repo /usr/bin/repo
 
       - name: ccache setup
+        if: ${{ github.event.inputs.use_ccache == 'true' }}
         run: |
           sudo apt-get install -y ccache >/dev/null
           ccache --version | head -1
@@ -75,6 +80,7 @@ jobs:
           echo "CCACHE_MAXSIZE=5G" >> $GITHUB_ENV
 
       - name: Restore ccache
+        if: ${{ github.event.inputs.use_ccache == 'true' }}
         uses: actions/cache@v4
         with:
           path: ~/.ccache
@@ -138,10 +144,15 @@ jobs:
       - name: Building recovery
         id: build
         run: |
-          export USE_CCACHE=1
-          export CCACHE_EXEC=/usr/bin/ccache
-          export CCACHE_DIR=$HOME/.ccache
-          ccache -z >/dev/null 2>&1 || true
+          # ccache 在本 runner 上实测失败（run #17，0% 就挂）：
+          #   ccache: error: Failed to create directory /home/runner/.ccache/tmp: Read-only file system
+          # 而不用 ccache 的 run #16 是完整成功的（54:23）。所以默认关闭，需要时显式 use_ccache=true。
+          if [ "${{ github.event.inputs.use_ccache }}" = "true" ]; then
+            mkdir -p $HOME/.ccache/tmp; chmod -R u+w $HOME/.ccache 2>/dev/null || true
+            rm -rf $HOME/.ccache/tmp; mkdir -p $HOME/.ccache/tmp /tmp/ccache-tmp
+            export USE_CCACHE=1 CCACHE_EXEC=/usr/bin/ccache CCACHE_DIR=$HOME/.ccache CCACHE_TEMPDIR=/tmp/ccache-tmp
+            ccache -z >/dev/null 2>&1 || true
+          fi
           source build/envsetup.sh
           export ALLOW_MISSING_DEPENDENCIES=true
           lunch ${{ github.event.inputs.makefile_name }}-eng
