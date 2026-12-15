@@ -1,0 +1,10 @@
+# ?????????? LF??? runner ? bash ?? CRLF ??
+*.sh    text eol=lf
+*.yml   text eol=lf
+*.yaml  text eol=lf
+*.mk    text eol=lf
+*.flags text eol=lf
+*.prop  text eol=lf
+*.bp    text eol=lf
+*.rc    text eol=lf
+fixes/arec binary
